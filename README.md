@@ -84,7 +84,7 @@ To remove unused variables, use the ``--remove-unused-variables`` option.
 Below is the full listing of options:
 
 ```
-usage: autoflake [-h] [-c | -cd] [-r] [-j n] [--exclude globs] [--imports IMPORTS] [--expand-star-imports] [--remove-all-unused-imports] [--ignore-init-module-imports] [--remove-duplicate-keys] [--remove-unused-variables]
+usage: autoflake [-h] [-c | -cd] [-r] [-j n] [--exclude globs] [--imports IMPORTS] [--expand-star-imports] [--remove-all-unused-imports] [--ignore-init-module-imports] [--ignore-import-only-files] [--remove-duplicate-keys] [--remove-unused-variables]
                  [--remove-rhs-for-unused-variables] [--ignore-pass-statements] [--ignore-pass-after-docstring] [--version] [--quiet] [-v] [--stdin-display-name STDIN_DISPLAY_NAME] [--config CONFIG_FILE] [-i | -s]
                  files [files ...]
 
@@ -105,6 +105,8 @@ options:
                         expand wildcard star imports with undefined names; this only triggers if there is only one star import in the file; this is skipped if there are any uses of `__all__` or `del` in the file
   --remove-all-unused-imports
                         remove all unused imports (not just those from the standard library)
+  --ignore-import-only-files
+                        skip files containing only import statements and comments
   --ignore-init-module-imports
                         exclude __init__.py when removing unused imports
   --remove-duplicate-keys

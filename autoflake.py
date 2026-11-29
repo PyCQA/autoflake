@@ -924,6 +924,7 @@ def fix_code(
     ignore_init_module_imports: bool = False,
     ignore_pass_statements: bool = False,
     ignore_pass_after_docstring: bool = False,
+    ignore_import_only_files: bool = False,
 ) -> str:
     """Return code with all filtering run on it."""
     if not source:
@@ -931,6 +932,17 @@ def fix_code(
 
     if IGNORE_COMMENT_REGEX.search(source):
         return source
+
+    if ignore_import_only_files:
+        try:
+            statements = ast.parse(source).body
+        except SyntaxError:
+            pass
+        else:
+            if all(
+                isinstance(stmt, (ast.Import, ast.ImportFrom)) for stmt in statements
+            ):
+                return source
 
     # pyflakes does not handle "nonlocal" correctly.
     if "nonlocal" in source:
@@ -1013,6 +1025,7 @@ def _fix_file(
         remove_unused_variables=args["remove_unused_variables"],
         remove_rhs_for_unused_variables=(args["remove_rhs_for_unused_variables"]),
         ignore_init_module_imports=ignore_init_module_imports,
+        ignore_import_only_files=args["ignore_import_only_files"],
         ignore_pass_statements=args["ignore_pass_statements"],
         ignore_pass_after_docstring=args["ignore_pass_after_docstring"],
     )
@@ -1292,6 +1305,7 @@ def merge_configuration_file(
         "check",
         "check_diff",
         "expand_star_imports",
+        "ignore_import_only_files",
         "ignore_init_module_imports",
         "ignore_pass_after_docstring",
         "ignore_pass_statements",
@@ -1426,6 +1440,11 @@ def _main(
         "one star import in the file; this is skipped if "
         "there are any uses of `__all__` or `del` in the "
         "file",
+    )
+    parser.add_argument(
+        "--ignore-import-only-files",
+        action="store_true",
+        help="skip files containing only import statements and comments",
     )
     parser.add_argument(
         "--ignore-init-module-imports",

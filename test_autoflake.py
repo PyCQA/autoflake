@@ -830,6 +830,22 @@ def foo() -> None:
 """
         self.assertEqual(line, "".join(autoflake.filter_code(line)))
 
+    def test_ignore_import_only_files(self) -> None:
+        source = "# Generated scaffold\nfrom os import (\n    path,\n)\nimport sys\n"
+        for text, expected in [
+            (source, source),
+            ("import os\nvalue = 1\n", "value = 1\n"),
+        ]:
+            with self.subTest(text=text):
+                result = subprocess.run(
+                    [*AUTOFLAKE_COMMAND, "--ignore-import-only-files", "-"],
+                    input=text,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(result.stdout, expected)
+
     def test_with_ignore_init_module_imports_flag(self) -> None:
         # Need a temp directory in order to specify file name as __init__.py
         temp_directory = tempfile.mkdtemp(dir=".")
@@ -3348,6 +3364,7 @@ class ConfigFileTest(unittest.TestCase):
             "check": False,
             "check_diff": False,
             "expand_star_imports": False,
+            "ignore_import_only_files": False,
             "ignore_init_module_imports": False,
             "ignore_pass_after_docstring": False,
             "ignore_pass_statements": False,
