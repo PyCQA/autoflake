@@ -19,7 +19,11 @@
 # CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 # TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 # SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-"""Removes unused imports and unused variables as reported by pyflakes."""
+"""Removes unused imports and unused variables as reported by pyflakes.
+
+An import of a parent module is also removed when the same module imports one
+of its submodules, since the submodule import keeps the parent name bound.
+"""
 
 from __future__ import annotations
 
@@ -142,6 +146,86 @@ def unused_import_module_name(
             if module_name:
                 module_name = module_name.group()[1:-1]
                 yield (message.lineno, module_name)
+
+
+def redundant_import_line_numbers(
+    source: str,
+    unused_line_numbers: Iterable[int] = (),
+    safe_to_remove: Iterable[str] | None = None,
+) -> Iterable[int]:
+    """Yield line numbers of imports made redundant by a submodule import.
+
+    Importing a submodule also binds and initializes the parent package, so
+    ``import email`` adds nothing next to ``import email.mime`` as long as the
+    name is not used before the submodule import. Pyflakes counts the submodule
+    import as a use of the parent name, so these imports are never reported as
+    unused.
+
+    Imports that pyflakes already reports as unused are ignored: removing them
+    would leave the parent name unbound. When ``safe_to_remove`` is given, only
+    modules in it are candidates, matching the default removal scope.
+    """
+    if "import" not in source:
+        return ()
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return ()
+
+    source_lines = _split_lines(source)
+    imports: list[tuple[int, str]] = []
+    for node in tree.body:
+        if not isinstance(node, ast.Import) or len(node.names) != 1:
+            continue
+        name = node.names[0]
+        if name.asname is not None:
+            continue
+        if source_lines[node.lineno - 1].strip() != f"import {name.name}":
+            # Skip statements that share their line with other code or a comment.
+            continue
+        imports.append((node.lineno, name.name))
+
+    removed = frozenset(unused_line_numbers)
+    imports = [(line, module) for line, module in imports if line not in removed]
+    if safe_to_remove is not None:
+        safe = frozenset(safe_to_remove)
+        imports = [
+            (line, module) for line, module in imports if _top_module(module) in safe
+        ]
+
+    if not imports:
+        return ()
+
+    name_use_lines: MutableMapping[str, list[int]] = collections.defaultdict(list)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            name_use_lines[node.id].append(node.lineno)
+
+    kept: list[tuple[int, str]] = []
+    redundant: list[int] = []
+    # Resolve the deepest imports first: a shallow import only counts a submodule
+    # that is itself kept, so removing one import never unbalances another.
+    for line, module in sorted(
+        imports,
+        key=lambda item: item[1].count("."),
+        reverse=True,
+    ):
+        submodule_lines = [
+            other_line for other_line, other in kept if other.startswith(module + ".")
+        ]
+        if not submodule_lines:
+            kept.append((line, module))
+            continue
+        first_submodule_line = min(submodule_lines)
+        if line < first_submodule_line:
+            uses = name_use_lines.get(module.split(".")[0], ())
+            if any(use_line < first_submodule_line for use_line in uses):
+                kept.append((line, module))
+                continue
+        redundant.append(line)
+
+    return sorted(redundant)
 
 
 def star_import_used_line_numbers(
@@ -581,9 +665,17 @@ def filter_code(
 
     if ignore_init_module_imports:
         marked_import_line_numbers: frozenset[int] = frozenset()
+        marked_redundant_import_line_numbers: frozenset[int] = frozenset()
     else:
         marked_import_line_numbers = frozenset(
             unused_import_line_numbers(messages),
+        )
+        marked_redundant_import_line_numbers = frozenset(
+            redundant_import_line_numbers(
+                source,
+                unused_line_numbers=marked_import_line_numbers,
+                safe_to_remove=None if remove_all_unused_imports else imports,
+            ),
         )
     marked_unused_module: dict[int, list[str]] = collections.defaultdict(list)
     for line_number, module_name in unused_import_module_name(messages):
@@ -633,6 +725,10 @@ def filter_code(
             result = result(line)
         elif "#" in line:
             result = line
+        elif line_number in marked_redundant_import_line_numbers:
+            # The import is at module level and covers nothing the submodule
+            # import does not bind, so drop the line without leaving a `pass`.
+            result = ""
         elif line_number in marked_import_line_numbers:
             result = filter_unused_import(
                 line,
