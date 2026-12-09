@@ -325,6 +325,166 @@ os.foo()
             ),
         )
 
+    def test_filter_code_removes_import_redundant_with_submodule(self) -> None:
+        self.assertEqual(
+            """\
+import email.mime
+
+m = email.message_from_bytes(b"")
+""",
+            autoflake.fix_code(
+                """\
+import email
+import email.mime
+
+m = email.message_from_bytes(b"")
+""",
+            ),
+        )
+
+    def test_filter_code_keeps_import_used_before_submodule(self) -> None:
+        source = """\
+import email
+print(email.message_from_bytes(b""))
+import email.mime
+"""
+        self.assertEqual(source, autoflake.fix_code(source))
+
+    def test_filter_code_keeps_import_used_in_fstring_before_submodule(self) -> None:
+        source = """\
+import email
+print(f"{email.message_from_bytes!r}")
+import email.mime
+"""
+        self.assertEqual(source, autoflake.fix_code(source))
+
+    def test_filter_code_keeps_import_with_aliased_submodule(self) -> None:
+        self.assertEqual(
+            """\
+import email
+
+m = email.message_from_bytes(b"")
+""",
+            autoflake.fix_code(
+                """\
+import email
+import email.mime as mime
+
+m = email.message_from_bytes(b"")
+""",
+            ),
+        )
+
+    def test_filter_code_keeps_import_with_indented_submodule(self) -> None:
+        source = """\
+import email
+if True:
+    import email.mime
+print(email.message_from_bytes(b""))
+"""
+        self.assertEqual(source, autoflake.fix_code(source))
+
+    def test_filter_code_removes_redundant_import_after_submodule(self) -> None:
+        self.assertEqual(
+            """\
+import email.mime
+
+m = email.message_from_bytes(b"")
+""",
+            autoflake.fix_code(
+                """\
+import email.mime
+import email
+
+m = email.message_from_bytes(b"")
+""",
+            ),
+        )
+
+    def test_filter_code_removes_dotted_import_redundant_with_submodule(self) -> None:
+        self.assertEqual(
+            """\
+import xml.etree.ElementTree
+
+print(xml.etree.ElementTree)
+""",
+            autoflake.fix_code(
+                """\
+import xml.etree
+import xml.etree.ElementTree
+
+print(xml.etree.ElementTree)
+""",
+            ),
+        )
+
+    def test_filter_code_keeps_third_party_import_removable_with_remove_all(
+        self,
+    ) -> None:
+        source = """\
+import requests
+import requests.adapters
+
+print(requests.adapters)
+"""
+        self.assertEqual(source, autoflake.fix_code(source))
+        self.assertEqual(
+            """\
+import requests.adapters
+
+print(requests.adapters)
+""",
+            autoflake.fix_code(source, remove_all_unused_imports=True),
+        )
+
+    def test_filter_code_keeps_redundant_import_in_init_module(self) -> None:
+        source = """\
+import email
+import email.mime
+
+m = email.message_from_bytes(b"")
+"""
+        self.assertEqual(
+            source,
+            autoflake.fix_code(source, ignore_init_module_imports=True),
+        )
+
+    def test_redundant_import_line_numbers(self) -> None:
+        self.assertEqual(
+            [1, 2],
+            list(
+                autoflake.redundant_import_line_numbers(
+                    "import a\nimport a.b\nimport a.b.c\n",
+                ),
+            ),
+        )
+        self.assertEqual(
+            [],
+            list(
+                autoflake.redundant_import_line_numbers(
+                    "import a\nprint(a)\nimport a.b\n",
+                ),
+            ),
+        )
+        self.assertEqual(
+            [],
+            list(
+                autoflake.redundant_import_line_numbers(
+                    "import a\nimport a.b\n\nprint(a)\n",
+                    unused_line_numbers=[2],
+                ),
+            ),
+        )
+        self.assertEqual(
+            [],
+            list(
+                autoflake.redundant_import_line_numbers(
+                    "import a\nimport a.b\n\nprint(a)\n",
+                    safe_to_remove={"b"},
+                ),
+            ),
+        )
+
     def test_filter_code_with_from(self) -> None:
         self.assertEqual(
             """\

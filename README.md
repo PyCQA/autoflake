@@ -79,6 +79,11 @@ $ autoflake --imports=django,requests,urllib3 <filename>
 To remove all unused imports (whether or not they are from the standard
 library), use the ``--remove-all-unused-imports`` option.
 
+An import of a parent module is removed when the same file imports one of its
+submodules, because the submodule import keeps the parent name bound. As with
+other removals, this applies to standard-library modules by default; use
+``--imports`` or ``--remove-all-unused-imports`` for others.
+
 To remove unused variables, use the ``--remove-unused-variables`` option.
 
 Below is the full listing of options:
@@ -89,6 +94,10 @@ usage: autoflake [-h] [-c | -cd] [-r] [-j n] [--exclude globs] [--imports IMPORT
                  files [files ...]
 
 Removes unused imports and unused variables as reported by pyflakes.
+
+An import of a parent module is also removed when the same module imports one
+of that parent's submodules, because the submodule import keeps the parent
+name bound.
 
 positional arguments:
   files                 files to format
