@@ -53,6 +53,18 @@ class UnitTests(unittest.TestCase):
             autoflake.fix_code("import itertools\nprint(1)\n"),
         )
 
+    def test_fix_code_keeps_private_builtin_module_import(self) -> None:
+        """Private accelerator modules are imported to re-export names.
+
+        ``types.py`` does ``from _types import *`` and ``decimal.py`` does
+        ``from _decimal import *``; removing these breaks the module.
+        """
+        for name in sys.builtin_module_names:
+            if name.startswith("_"):
+                self.assertNotIn(name, autoflake.SAFE_IMPORTS)
+        code = "try:\n    from _io import *\nexcept ImportError:\n    pass\n"
+        self.assertEqual(code, autoflake.fix_code(code))
+
     def test_unused_import_line_numbers(self) -> None:
         self.assertEqual(
             [1],
