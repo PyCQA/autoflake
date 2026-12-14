@@ -1320,6 +1320,16 @@ def merge_configuration_file(
                     )
                     return flag_args, False
                 config_args[arg] = value
+            elif arg == "jobs":
+                if isinstance(value, str):
+                    try:
+                        value = int(value)
+                    except ValueError:
+                        pass
+                if not isinstance(value, int) or isinstance(value, bool):
+                    _LOGGER.error("'jobs' in the config file should be an integer")
+                    return flag_args, False
+                config_args[arg] = value
             else:
                 if isinstance(value, list) and all(
                     isinstance(val, str) for val in value
@@ -1410,7 +1420,6 @@ def _main(
         "--jobs",
         type=int,
         metavar="n",
-        default=0,
         help="number of parallel jobs; match CPU count if value is 0 (default: 0)",
     )
     parser.add_argument(
@@ -1543,7 +1552,7 @@ def _main(
     else:
         args["exclude"] = set()
 
-    if args["jobs"] < 1:
+    if args.get("jobs", 0) < 1:
         worker_count = os.cpu_count()
         if sys.platform == "win32":
             # Work around https://bugs.python.org/issue26903

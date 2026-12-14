@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
+from unittest import mock
 
 import autoflake
 
@@ -3624,6 +3625,47 @@ class ConfigFileTest(unittest.TestCase):
         files = [self.effective_path("test_me.py")]
         _, success = autoflake.merge_configuration_file({"files": files})
         assert success is False
+
+    def test_jobs_from_config(self) -> None:
+        self.create_file("test_me.py")
+        files = [self.effective_path("test_me.py")]
+        for filename, contents in (
+            ("pyproject.toml", "[tool.autoflake]\njobs = 2\n"),
+            ("setup.cfg", "[autoflake]\njobs = 2\n"),
+        ):
+            with self.subTest(filename=filename):
+                self.create_file(filename, contents)
+                config_file = self.effective_path(filename)
+                flag_args = {"files": files, "config_file": config_file}
+                args, success = autoflake.merge_configuration_file(flag_args)
+                assert success is True
+                assert args["jobs"] == 2
+
+                with mock.patch.object(os, "cpu_count", return_value=1) as cpu_count:
+                    status = autoflake._main(
+                        ["autoflake", "--config", config_file, *files],
+                        standard_out=io.StringIO(),
+                        standard_error=None,
+                    )
+                assert status == 0
+                cpu_count.assert_not_called()
+
+                args, success = autoflake.merge_configuration_file(
+                    {**flag_args, "jobs": 0},
+                )
+                assert success is True
+                assert args["jobs"] == 0
+
+    def test_invalid_jobs_from_config(self) -> None:
+        self.create_file("test_me.py")
+        files = [self.effective_path("test_me.py")]
+        for value in ('"two"', "true", "2.5"):
+            with self.subTest(value=value):
+                self.create_file(
+                    "pyproject.toml", f"[tool.autoflake]\njobs = {value}\n"
+                )
+                _, success = autoflake.merge_configuration_file({"files": files})
+                assert success is False
 
     def test_non_bool_value_for_bool_property_in_setup_cfg(self) -> None:
         self.create_file("test_me.py")
