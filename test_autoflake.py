@@ -500,6 +500,18 @@ x = 1
             ),
         )
 
+    def test_expand_star_preserves_other_asterisks(self) -> None:
+        for source in (
+            "from math import *; result = sqrt(4) * 2\n",
+            "value = 2 * 3; from math import *; result = sqrt(value)\n",
+            "from math import *; print('*', sqrt(4))\n",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(
+                    source.replace("import *", "import sqrt"),
+                    autoflake.fix_code(source, expand_star_imports=True),
+                )
+
     def test_filter_code_expand_star_imports(self) -> None:
         self.assertEqual(
             """\
