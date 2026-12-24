@@ -681,7 +681,13 @@ def filter_star_import(
 ) -> str:
     """Return line with the star import expanded."""
     undefined_name = sorted(set(marked_star_import_undefined_name))
-    return re.sub(r"\*", ", ".join(undefined_name), line)
+    previous = ""
+    for token in tokenize.generate_tokens(io.StringIO(line).readline):
+        if previous == "import" and token.string == "*":
+            names = ", ".join(undefined_name)
+            return line[: token.start[1]] + names + line[token.end[1] :]
+        previous = token.string
+    return line
 
 
 def filter_unused_import(
