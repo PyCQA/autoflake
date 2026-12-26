@@ -1206,6 +1206,10 @@ def find_files(
                 _LOGGER.debug("Skipped %s: matched to exclude pattern", name)
 
 
+class _ConfigurationError(ValueError):
+    """An autoflake configuration file could not be read."""
+
+
 def process_pyproject_toml(toml_file_path: str) -> MutableMapping[str, Any] | None:
     """Extract config mapping from pyproject.toml file."""
     if sys.version_info >= (3, 11):
@@ -1213,8 +1217,11 @@ def process_pyproject_toml(toml_file_path: str) -> MutableMapping[str, Any] | No
     else:
         import tomli as tomllib
 
-    with open(toml_file_path, "rb") as f:
-        return tomllib.load(f).get("tool", {}).get("autoflake", None)
+    try:
+        with open(toml_file_path, "rb") as f:
+            return tomllib.load(f).get("tool", {}).get("autoflake", None)
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise _ConfigurationError(f"{toml_file_path}: {exc}") from exc
 
 
 def process_config_file(config_file_path: str) -> MutableMapping[str, Any] | None:
@@ -1222,11 +1229,14 @@ def process_config_file(config_file_path: str) -> MutableMapping[str, Any] | Non
     import configparser
 
     reader = configparser.ConfigParser()
-    reader.read(config_file_path, encoding="utf-8")
-    if not reader.has_section("autoflake"):
-        return None
-
-    return reader["autoflake"]
+    try:
+        with open(config_file_path, encoding="utf-8") as f:
+            reader.read_file(f)
+        if not reader.has_section("autoflake"):
+            return None
+        return dict(reader["autoflake"])
+    except (OSError, UnicodeDecodeError, configparser.Error) as exc:
+        raise _ConfigurationError(f"{config_file_path}: {exc}") from exc
 
 
 def find_and_process_config(args: Mapping[str, Any]) -> MutableMapping[str, Any] | None:
@@ -1524,7 +1534,11 @@ def _main(
             loglevel = loglevels[-1]
         _LOGGER.setLevel(loglevel)
 
-    args, success = merge_configuration_file(args)
+    try:
+        args, success = merge_configuration_file(args)
+    except _ConfigurationError as exc:
+        _LOGGER.error("can't read configuration: %s", exc)
+        return 1
     if not success:
         return 1
 

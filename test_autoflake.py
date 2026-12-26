@@ -3362,6 +3362,37 @@ class ConfigFileTest(unittest.TestCase):
             **kwargs,
         }
 
+    def test_cli_reports_malformed_configuration(self) -> None:
+        cases = (
+            ("toml-syntax", "pyproject.toml", "[tool.autoflake\n"),
+            ("ini-syntax", "setup.cfg", "not a section\n"),
+            ("ini-interpolation", "setup.cfg", "[autoflake]\nexclude = %(missing)s\n"),
+        )
+        for kind, filename, contents in cases:
+            for explicit in (False, True):
+                with self.subTest(kind=kind, explicit=explicit):
+                    directory = f"{kind}-{explicit}"
+                    config_name = os.path.join(directory, filename)
+                    python_name = os.path.join(directory, "input.py")
+                    source = "import os\n"
+                    self.create_file(config_name, contents)
+                    self.create_file(python_name, source)
+                    config_file = self.effective_path(config_name)
+                    python_file = self.effective_path(python_name)
+                    args = ["--config", config_file] if explicit else []
+                    result = subprocess.run(
+                        [*AUTOFLAKE_COMMAND, "--in-place", *args, python_file],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(config_file, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    with open(python_file, encoding="utf-8") as f:
+                        self.assertEqual(f.read(), source)
+
     def test_no_config_file(self) -> None:
         self.create_file("test_me.py")
         original_args = {
