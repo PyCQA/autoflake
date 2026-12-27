@@ -80,12 +80,14 @@ To remove all unused imports (whether or not they are from the standard
 library), use the ``--remove-all-unused-imports`` option.
 
 To remove unused variables, use the ``--remove-unused-variables`` option.
+Add ``--ignore-underscore-variables`` to keep assignments to names that
+start with an underscore, such as ``_settings``.
 
 Below is the full listing of options:
 
 ```
 usage: autoflake [-h] [-c | -cd] [-r] [-j n] [--exclude globs] [--imports IMPORTS] [--expand-star-imports] [--remove-all-unused-imports] [--ignore-init-module-imports] [--remove-duplicate-keys] [--remove-unused-variables]
-                 [--remove-rhs-for-unused-variables] [--ignore-pass-statements] [--ignore-pass-after-docstring] [--version] [--quiet] [-v] [--stdin-display-name STDIN_DISPLAY_NAME] [--config CONFIG_FILE] [-i | -s]
+                 [--ignore-underscore-variables] [--remove-rhs-for-unused-variables] [--ignore-pass-statements] [--ignore-pass-after-docstring] [--version] [--quiet] [-v] [--stdin-display-name STDIN_DISPLAY_NAME] [--config CONFIG_FILE] [-i | -s]
                  files [files ...]
 
 Removes unused imports and unused variables as reported by pyflakes.
@@ -111,6 +113,8 @@ options:
                         remove all duplicate keys in objects
   --remove-unused-variables
                         remove unused variables
+  --ignore-underscore-variables
+                        keep variables starting with an underscore when removing unused variables
   --remove-rhs-for-unused-variables
                         remove RHS of statements when removing unused variables (unsafe)
   --ignore-pass-statements

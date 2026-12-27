@@ -167,10 +167,15 @@ def star_import_usage_undefined_name(
 
 def unused_variable_line_numbers(
     messages: Iterable[pyflakes.messages.Message],
+    ignore_underscore_variables: bool = False,
 ) -> Iterable[int]:
     """Yield line numbers of unused variables."""
     for message in messages:
         if isinstance(message, pyflakes.messages.UnusedVariable):
+            if ignore_underscore_variables:
+                name = message.message_args[0]  # ty: ignore[index-out-of-bounds]
+                if name.startswith("_"):
+                    continue
             yield message.lineno
 
 
@@ -570,6 +575,7 @@ def filter_code(
     remove_unused_variables: bool = False,
     remove_rhs_for_unused_variables: bool = False,
     ignore_init_module_imports: bool = False,
+    ignore_underscore_variables: bool = False,
 ) -> Iterable[str]:
     """Yield code with unused imports removed."""
     imports = SAFE_IMPORTS
@@ -612,7 +618,7 @@ def filter_code(
 
     if remove_unused_variables:
         marked_variable_line_numbers = frozenset(
-            unused_variable_line_numbers(messages),
+            unused_variable_line_numbers(messages, ignore_underscore_variables),
         )
     else:
         marked_variable_line_numbers = frozenset()
@@ -924,6 +930,7 @@ def fix_code(
     ignore_init_module_imports: bool = False,
     ignore_pass_statements: bool = False,
     ignore_pass_after_docstring: bool = False,
+    ignore_underscore_variables: bool = False,
 ) -> str:
     """Return code with all filtering run on it."""
     if not source:
@@ -952,6 +959,7 @@ def fix_code(
                             remove_rhs_for_unused_variables
                         ),
                         ignore_init_module_imports=ignore_init_module_imports,
+                        ignore_underscore_variables=ignore_underscore_variables,
                     ),
                 ),
                 ignore_pass_statements=ignore_pass_statements,
@@ -1015,6 +1023,7 @@ def _fix_file(
         ignore_init_module_imports=ignore_init_module_imports,
         ignore_pass_statements=args["ignore_pass_statements"],
         ignore_pass_after_docstring=args["ignore_pass_after_docstring"],
+        ignore_underscore_variables=args.get("ignore_underscore_variables", False),
     )
 
     if original_source != filtered_source:
@@ -1295,6 +1304,7 @@ def merge_configuration_file(
         "ignore_init_module_imports",
         "ignore_pass_after_docstring",
         "ignore_pass_statements",
+        "ignore_underscore_variables",
         "in_place",
         "quiet",
         "recursive",
@@ -1441,6 +1451,11 @@ def _main(
         "--remove-unused-variables",
         action="store_true",
         help="remove unused variables",
+    )
+    parser.add_argument(
+        "--ignore-underscore-variables",
+        action="store_true",
+        help="keep variables starting with an underscore when removing unused variables",
     )
     parser.add_argument(
         "--remove-rhs-for-unused-variables",
