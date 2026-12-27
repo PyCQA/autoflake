@@ -1125,6 +1125,45 @@ def main() -> None:
             ),
         )
 
+    def test_ignore_underscore_variables(self) -> None:
+        code = """\
+def main(value):
+    user = fetch_user(value)
+    _settings = fetch_settings(value)
+"""
+        self.assertEqual(
+            "def main(value):\n    fetch_user(value)\n    fetch_settings(value)\n",
+            autoflake.fix_code(code, remove_unused_variables=True),
+        )
+        self.assertEqual(
+            "def main(value):\n    _settings = fetch_settings(value)\n",
+            autoflake.fix_code(
+                code,
+                remove_unused_variables=True,
+                remove_rhs_for_unused_variables=True,
+                ignore_underscore_variables=True,
+            ),
+        )
+
+    def test_ignore_underscore_variables_preserves_mixed_targets(self) -> None:
+        code = """\
+def main(value):
+    unused, _second = 1, 2
+    _first = other = value
+    try:
+        process(value)
+    except ValueError as _error:
+        pass
+"""
+        self.assertEqual(
+            code,
+            autoflake.fix_code(
+                code,
+                remove_unused_variables=True,
+                ignore_underscore_variables=True,
+            ),
+        )
+
     def test_fix_code_with_unused_variables_drop_rhs(self) -> None:
         self.assertEqual(
             """\
@@ -2115,6 +2154,22 @@ def func11() -> None:
 
 class SystemTests(unittest.TestCase):
     """System tests."""
+
+    def test_ignore_underscore_variables_flag(self) -> None:
+        output = io.StringIO()
+        status = autoflake._main(
+            argv=[
+                "autoflake",
+                "--remove-unused-variables",
+                "--ignore-underscore-variables",
+                "-",
+            ],
+            standard_out=output,
+            standard_error=None,
+            standard_input=io.StringIO("def main():\n    x = f()\n    _y = g()\n"),
+        )
+        self.assertEqual(0, status)
+        self.assertEqual("def main():\n    f()\n    _y = g()\n", output.getvalue())
 
     def test_skip_file(self) -> None:
         skipped_file_file_text = """
@@ -3351,6 +3406,7 @@ class ConfigFileTest(unittest.TestCase):
             "ignore_init_module_imports": False,
             "ignore_pass_after_docstring": False,
             "ignore_pass_statements": False,
+            "ignore_underscore_variables": False,
             "in_place": False,
             "quiet": False,
             "recursive": False,
@@ -3557,6 +3613,17 @@ class ConfigFileTest(unittest.TestCase):
                 config_file=temp_config,
                 check=True,
             )
+
+    def test_ignore_underscore_variables_config(self) -> None:
+        self.create_file("test_me.py")
+        self.create_file(
+            "pyproject.toml",
+            "[tool.autoflake]\nignore-underscore-variables = true\n",
+        )
+        files = [self.effective_path("test_me.py")]
+        args, success = autoflake.merge_configuration_file({"files": files})
+        assert success is True
+        assert args["ignore_underscore_variables"] is True
 
     def test_load_false(self) -> None:
         self.create_file("test_me.py")
