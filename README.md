@@ -87,6 +87,7 @@ Below is the full listing of options:
 usage: autoflake [-h] [-c | -cd] [-r] [-j n] [--exclude globs] [--imports IMPORTS] [--expand-star-imports] [--remove-all-unused-imports] [--ignore-init-module-imports] [--remove-duplicate-keys] [--remove-unused-variables]
                  [--remove-rhs-for-unused-variables] [--ignore-pass-statements] [--ignore-pass-after-docstring] [--version] [--quiet] [-v] [--stdin-display-name STDIN_DISPLAY_NAME] [--config CONFIG_FILE] [-i | -s]
                  files [files ...]
+                 [--diff]
 
 Removes unused imports and unused variables as reported by pyflakes.
 
@@ -123,7 +124,8 @@ options:
   --stdin-display-name STDIN_DISPLAY_NAME
                         the name used when processing input from stdin
   --config CONFIG_FILE  Explicitly set the config file instead of auto determining based on file location
-  -i, --in-place        make changes to files instead of printing diffs
+  --diff                also print a unified diff when making changes in place
+  -i, --in-place        make changes to files (use --diff to also print diffs)
   -s, --stdout          print changed text to stdout. defaults to true when formatting stdin, or to false otherwise
 ```
 
@@ -201,6 +203,11 @@ That line will instruct ``autoflake`` to let that specific line as is.
 
 
 ## Using [pre-commit](https://pre-commit.com) hooks
+
+To see the changes a hook writes to your files, use
+``args: [--in-place, --diff]``. This combination processes files serially
+to keep each diff intact. Clean files produce no diff. When reading from
+stdin, autoflake still prints only the formatted source.
 
 Add the following to your `.pre-commit-config.yaml`
 
