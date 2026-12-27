@@ -2240,6 +2240,7 @@ except ImportError:
                 standard_out=output_file,
                 standard_error=None,
             )
+            self.assertEqual("", output_file.getvalue())
             with open(filename) as f:
                 self.assertEqual(
                     """\
@@ -2254,6 +2255,72 @@ except ImportError:
 """,
                     f.read(),
                 )
+
+    def test_in_place_diff(self) -> None:
+        with temporary_file("import os\nprint(1)\n") as filename:
+            preview = io.StringIO()
+            autoflake._main(["autoflake", filename], preview, None)
+            self.assertIn("-import os", preview.getvalue())
+
+            argv = ["autoflake", "--in-place", "--diff", filename]
+            output = io.StringIO()
+            self.assertEqual(0, autoflake._main(argv, output, None))
+            self.assertEqual(preview.getvalue(), output.getvalue())
+            with open(filename) as f:
+                self.assertEqual("print(1)\n", f.read())
+
+            clean = io.StringIO()
+            self.assertEqual(0, autoflake._main(argv, clean, None))
+            self.assertEqual("", clean.getvalue())
+
+    def test_in_place_diff_multiple_files(self) -> None:
+        with temporary_directory() as directory:
+            filenames = [os.path.join(directory, f"file{i}.py") for i in range(24)]
+            for name in filenames:
+                with open(name, "w", newline="") as f:
+                    f.write("import os\nprint(1)\n")
+
+            result = subprocess.run(
+                AUTOFLAKE_COMMAND + ["--jobs=2", "--in-place", "--diff", *filenames],
+                stdout=subprocess.PIPE,
+                text=True,
+                check=True,
+            )
+
+            for name in filenames:
+                with open(name) as f:
+                    self.assertEqual("print(1)\n", f.read())
+                expected = autoflake.get_diff_text(
+                    ["import os\n", "print(1)\n"], ["print(1)\n"], name
+                )
+                self.assertEqual(1, result.stdout.count(expected))
+
+    def test_in_place_diff_respects_check_modes(self) -> None:
+        source = "import os\nprint(1)\n"
+        with temporary_file(source) as filename:
+            for mode in ("--check", "--check-diff"):
+                with self.subTest(mode=mode):
+                    argv = ["autoflake", "--in-place", "--diff", mode, filename]
+                    output = io.StringIO()
+                    self.assertEqual(1, autoflake._main(argv, output, None))
+                    if mode == "--check-diff":
+                        self.assertEqual(1, output.getvalue().count("-import os"))
+                    else:
+                        self.assertIn("Unused imports/variables", output.getvalue())
+                        self.assertNotIn("-import os", output.getvalue())
+                    with open(filename) as f:
+                        self.assertEqual(source, f.read())
+
+    def test_in_place_diff_from_stdin(self) -> None:
+        output = io.StringIO()
+        status = autoflake._main(
+            ["autoflake", "--in-place", "--diff", "-"],
+            output,
+            None,
+            standard_input=io.StringIO("import os\nprint(1)\n"),
+        )
+        self.assertEqual(0, status)
+        self.assertEqual("print(1)\n", output.getvalue())
 
     def test_check_with_empty_file(self) -> None:
         line = ""
@@ -3347,6 +3414,7 @@ class ConfigFileTest(unittest.TestCase):
         return {
             "check": False,
             "check_diff": False,
+            "diff": False,
             "expand_star_imports": False,
             "ignore_init_module_imports": False,
             "ignore_pass_after_docstring": False,
@@ -3361,6 +3429,16 @@ class ConfigFileTest(unittest.TestCase):
             "write_to_stdout": False,
             **kwargs,
         }
+
+    def test_in_place_diff_config(self) -> None:
+        self.create_file("test_me.py", "import os\nprint(1)\n")
+        self.create_file("setup.cfg", "[autoflake]\nin-place = yes\ndiff = yes\n")
+        filename = self.effective_path("test_me.py")
+        output = io.StringIO()
+        self.assertEqual(0, autoflake._main(["autoflake", filename], output, None))
+        self.assertIn("-import os", output.getvalue())
+        with open(filename) as f:
+            self.assertEqual("print(1)\n", f.read())
 
     def test_no_config_file(self) -> None:
         self.create_file("test_me.py")

@@ -1041,7 +1041,7 @@ def _fix_file(
             ) as output_file:
                 output_file.write(filtered_source)
             _LOGGER.info("Fixed %s", filename)
-        else:
+        if not write_to_stdout and (not args["in_place"] or args.get("diff")):
             diff = get_diff_text(
                 io.StringIO(original_source).readlines(),
                 io.StringIO(filtered_source).readlines(),
@@ -1291,6 +1291,7 @@ def merge_configuration_file(
     BOOL_FLAGS = {
         "check",
         "check_diff",
+        "diff",
         "expand_star_imports",
         "ignore_init_module_imports",
         "ignore_pass_after_docstring",
@@ -1492,13 +1493,18 @@ def _main(
     )
 
     parser.add_argument("files", nargs="+", help="files to format")
+    parser.add_argument(
+        "--diff",
+        action="store_true",
+        help="also print a unified diff when making changes in place",
+    )
 
     output_group = parser.add_mutually_exclusive_group()
     output_group.add_argument(
         "-i",
         "--in-place",
         action="store_true",
-        help="make changes to files instead of printing diffs",
+        help="make changes to files (use --diff to also print diffs)",
     )
     output_group.add_argument(
         "-s",
@@ -1559,7 +1565,8 @@ def _main(
     if (
         args["jobs"] == 1
         or len(files) == 1
-        or args["jobs"] == 1
+        # Keep each applied diff intact when stdout is a pipe.
+        or (args["in_place"] and args["diff"])
         or "-" in files
         or standard_out is not None
     ):
