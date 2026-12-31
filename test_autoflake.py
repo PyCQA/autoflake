@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
+from unittest import mock
 
 import autoflake
 
@@ -2115,6 +2116,22 @@ def func11() -> None:
 
 class SystemTests(unittest.TestCase):
     """System tests."""
+
+    def test_auto_jobs_on_windows_without_cpu_count(self) -> None:
+        output_file = io.StringIO()
+        with (
+            temporary_file("import os\nprint(1)\n") as filename,
+            mock.patch.object(os, "cpu_count", return_value=None),
+            mock.patch.object(sys, "platform", "win32"),
+        ):
+            status = autoflake._main(
+                argv=["autoflake", "--jobs", "0", "--stdout", filename],
+                standard_out=output_file,
+                standard_error=None,
+            )
+
+        self.assertEqual(status, 0)
+        self.assertEqual(output_file.getvalue(), "print(1)\n")
 
     def test_skip_file(self) -> None:
         skipped_file_file_text = """
